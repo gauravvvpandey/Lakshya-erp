@@ -1,0 +1,18 @@
+{
+  "name": "Lakshya Educational Hub ERP",
+  "short_name": "Lakshya ERP",
+  "description": "Attendance, tuition fees, academics and student records — Lakshya Educational Hub, Kim.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#1e2020",
+  "theme_color": "#292827",
+  "icons": [
+    {
+      "src": "/brand/mark.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

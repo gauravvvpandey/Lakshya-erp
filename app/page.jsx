@@ -4,60 +4,63 @@ import {
   LayoutDashboard,
   Users,
   CalendarCheck,
-  Layers,
   Wallet,
-  ReceiptText,
   GraduationCap,
-  ChartColumn,
+  UserPlus,
+  SlidersHorizontal,
   Menu,
   X,
   Plus,
-  Check,
-  Download,
+  Search,
   CalendarDays,
-  Clock,
   CircleHelp,
-  BookOpen,
-  History,
-  IndianRupee,
-  ClipboardCheck,
-  MessageCircle,
-  School,
-  ArrowUpRight,
-  BookMarked,
+  LogOut,
+  KeyRound,
   Trash2,
   RotateCcw,
   Pencil,
+  RefreshCw,
+  ShieldCheck,
+  Ban,
 } from "lucide-react";
-import { today, money, fmt, months, derive, nextStudentId, studentVisibilityEvent } from "./data";
+import Access from "./login";
+import {
+  today,
+  money,
+  fmt,
+  derive,
+  studentVisibilityEvent,
+  EXPENSE_CATEGORIES,
+  PAYMENT_MODES,
+  nextPrefixedId,
+} from "./data";
+import { boards, grades, results } from "./cycles";
+import { getLog } from "./monthly";
 import { Academic, Composer, Messages } from "./academic";
 import { Receipt, Payment } from "./receipt";
-import {
-  attendance,
-  boards,
-  grades,
-  groupName,
-  bills,
-  cycle,
-  addMonth,
-} from "./cycles";
-import { getLog } from "./monthly";
+import DailyAttendanceReport from "./DailyAttendanceReport";
 import ReportImage from "./ReportImage";
-import DailyAttendanceReport, {AbsenceMessages} from "./DailyAttendanceReport";
-import { results } from "./cycles";
-import { periodPaid } from "./payment-plan";
-const defaultFees={"1":500,"2":500,"3":500,"4":500,"5":500,"6":500,"7":700,"8":800,"9":900,"10":1200};
-const nav = {
-  Dashboard: LayoutDashboard,
-  Students: Users,
-  Batches: Layers,
-  Attendance: CalendarCheck,
-  Fees: Wallet,
-  Expenses: ReceiptText,
-  Academics: GraduationCap,
-  Reports: ChartColumn,
-  Activity: History,
-};
+import GlobalSearch from "./components/GlobalSearch";
+import LakshyaPulse from "./components/LakshyaPulse";
+import StudentsView from "./components/StudentsView";
+import Student360 from "./components/Student360";
+import AttendanceView from "./components/AttendanceView";
+import FeesFinanceView from "./components/FeesFinanceView";
+import AdmissionsView from "./components/AdmissionsView";
+import MoreView from "./components/MoreView";
+
+const NAV_ITEMS = [
+  { id: "Lakshya Pulse", label: "Lakshya Pulse", short: "Pulse", icon: LayoutDashboard },
+  { id: "Students", label: "Students", short: "Students", icon: Users },
+  { id: "Attendance", label: "Attendance", short: "Attend", icon: CalendarCheck },
+  { id: "Fees & Finance", label: "Fees & Finance", short: "Fees", icon: Wallet },
+  { id: "Academics", label: "Academics", short: "Academics", icon: GraduationCap },
+  { id: "Admissions", label: "Admissions", short: "Admissions", icon: UserPlus },
+  { id: "More", label: "More", short: "More", icon: SlidersHorizontal },
+];
+
+const MOBILE_NAV = ["Lakshya Pulse", "Students", "Attendance", "Fees & Finance", "More"];
+
 function btn(label, click, Icon, cls = "") {
   return (
     <button type="button" className={cls} onClick={click}>
@@ -66,50 +69,37 @@ function btn(label, click, Icon, cls = "") {
     </button>
   );
 }
+
 function field(label, name, value = "", type = "text", options = {}) {
   return (
     <label>
       {label}
-      <input
-        required
-        name={name}
-        defaultValue={value}
-        type={type}
-        {...options}
-      />
+      <input required name={name} defaultValue={value} type={type} {...options} />
     </label>
   );
 }
+
 function pick(label, name, values, initial) {
   return (
     <label>
       {label}
       <select required name={name} defaultValue={initial}>
-        {values.map((x) => (
-          <option key={x}>{x}</option>
-        ))}
+        {values.map((x) => <option key={x}>{x}</option>)}
       </select>
     </label>
   );
 }
+
 function table(labels, rows) {
   return (
     <div className="scroll">
       <table>
         <thead>
-          <tr>
-            {labels.map((k) => (
-              <th key={k}>{k}</th>
-            ))}
-          </tr>
+          <tr>{labels.map((k, i) => <th key={i}>{k}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((v, k) => (
-                <td key={k}>{v}</td>
-              ))}
-            </tr>
+            <tr key={i}>{r.map((v, k) => <td key={k}>{v}</td>)}</tr>
           ))}
         </tbody>
       </table>
@@ -117,35 +107,20 @@ function table(labels, rows) {
     </div>
   );
 }
-function stats(items) {
-  return (
-    <div className="stats">
-      {items.map(([label, value, Icon], i) => (
-        <article key={label}>
-          <i className={"i" + i}>
-            <Icon />
-          </i>
-          <div>
-            <small>{label}</small>
-            <strong>{value}</strong>
-          </div>
-        </article>
-      ))}
-    </div>
-  );
-}
-function download(name, content) {
-  let url = URL.createObjectURL(
-      new Blob([content], { type: "text/plain;charset=utf-8" }),
-    ),
-    a = document.createElement("a");
+
+function downloadText(name, content) {
+  const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
+  const a = document.createElement("a");
   a.href = url;
   a.download = name;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function csv(name, rows) {
-  download(
+
+function exportCsv(name, rows) {
+  downloadText(
     name + ".csv",
     "\ufeff" +
       rows
@@ -164,1260 +139,948 @@ function csv(name, rows) {
         .join("\r\n"),
   );
 }
-function ratio(p, n) {
-  return n ? Math.round((100 * p) / n) + "%" : "—";
-}
-const total = (a) => a.reduce((v, e) => v + Number(e.amount), 0);
-import Access from "./login";
-import {LogOut,KeyRound} from "lucide-react";
-export default function Page(){
- return <Access>{(admin,manage,logout)=><Workspace {...{admin,manage,logout}}/>}</Access>
-}
-function Workspace({admin,manage,logout}) {
-  const [delivery, Y] = useState([]);
-  useEffect(() => {
-    fetch("/api/monthly")
-      .then((r) => (r.ok ? r.json() : []))
-      .then(Y)
-      .catch(() => Y([]));
-  }, []);
-  const connected = false; // Other WhatsApp delivery features remain disconnected.
-  const [attendanceConnected,setAttendanceConnected] = useState(false);
-  const pendingSave=useRef(null),saving=useRef(false);
-  const [live, L] = useState(null),
-    [page, P] = useState("Dashboard"),
-    [menu, M] = useState(false),
-    [modal, O] = useState(null),
-    [busy, B] = useState(false),
-    [error, E] = useState(""),
-    [toast, N] = useState(""),
-    [query, Q] = useState(""),
-    [batch, A] = useState(""),
-    [date, F] = useState(""),
-    [month, H] = useState(""),
-    [draft, R] = useState(null),
-    [filter, G] = useState(false),
-    [selected, S] = useState(""),
-    [auditOnly, setAuditOnly] = useState(false);
-  useEffect(() => {
-    F(today());
-    H(today().slice(0, 7));
 
-    fetch("/api", { cache: "no-store" })
-      .then((r) => {
-        if (!r.ok) throw Error();
-        setAttendanceConnected(r.headers.get("X-Messaging")==="ready");
-        return r.json();
-      })
-      .then((x) => {
-        L(x);
+async function resizePhoto(file) {
+  const bitmap = await createImageBitmap(file);
+  const max = 220;
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.78);
+}
 
-      })
-      .catch(() => E("Live records unavailable. Reload to retry."));
-  }, []);
-  useEffect(() => {
-    if (toast) {
-      let t = setTimeout(() => N(""), 3000);
-      return () => clearTimeout(t);
+export default function Page() {
+  return <Access>{(admin, manage, logout) => <Workspace {...{ admin, manage, logout }} />}</Access>;
+}
+
+function Workspace({ admin, manage, logout }) {
+  const pendingSave = useRef(null);
+  const saving = useRef(false);
+
+  const [live, setLive] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [attendanceConnected, setAttendanceConnected] = useState(false);
+
+  const [page, setPage] = useState("Lakshya Pulse");
+  const [navParams, setNavParams] = useState({});
+  const [menu, setMenu] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [modal, setModal] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [photoDraft, setPhotoDraft] = useState("");
+  const [date, setDate] = useState("");
+  const [month, setMonth] = useState("");
+  const [draft, setDraft] = useState(null);
+
+  async function loadRegister() {
+    setLoadError("");
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      const r = await fetch("/api", { cache: "no-store", signal: controller.signal });
+      clearTimeout(timer);
+      if (!r.ok) throw Error("Could not load live register.");
+      setAttendanceConnected(r.headers.get("X-Messaging") === "ready");
+      const data = await r.json();
+      setLive(data);
+    } catch {
+      setLoadError("Unable to load records. Check your connection and retry.");
     }
-  }, [toast]);
-  if (!month || (!live && !error)) return <main className="splash" role="status"><span className="brandLockup" role="img" aria-label="Opening Lakshya" /></main>;
-  if (!live) return <main role="alert">{error}</main>;
-  const isOwner = admin.slot === 0;
-  const events = live,
-    { students, deletedStudents, batches, sessions, fees, expenses, tests, hw, reservedId } = derive(events),
-    names = batches.map((b) => b.name),
-    group = batch || names[0],
-    active = students.filter((s) => !s.end),
-    roster = students.filter((s) => (s.join || s.rosterFrom || "") <= date && (!s.end || s.end > date)),
-    current = sessions[date],
-    marks = draft ?? current?.marks ?? {},
-    p = roster.filter((s) => marks[s.id] === "P").length,
-    a = roster.filter((s) => marks[s.id] === "A").length,
-    now = today(),
-    thisMonth = now.slice(0, 7),
-    period = page === "Dashboard" ? thisMonth : month;
-  const valid = fees.filter((f) => !f.voided),
-    income = valid.filter((f) => f.date.startsWith(period)),
-    costs = expenses.filter((e) => e.date.startsWith(period)),
-    paid = (id, m = period) =>
-      periodPaid(students.find(s=>s.id===id)||{id},valid,m),
-    billable = students.filter(
-      (s) =>
-        s.join && (!s.reference || s.reviewed) && s.join.slice(0, 7) <= period && (!s.end || s.end.slice(0, 7) >= period),
-    );
-  const byStudent = new Map();
-  for (const f of valid) {
-    if (!byStudent.has(f.student)) byStudent.set(f.student, []);
-    byStudent.get(f.student).push(f);
   }
-  const entries = ["Dashboard", "Fees", "Reports"].includes(page)
-      ? students.flatMap((s) =>
-          bills(s, period, byStudent.get(s.id) || [], now),
-        )
-      : [],
-    monthBills = entries.filter((x) => x.dueDate.startsWith(period)),
-    unpaid = entries.filter((x) => x.balance > 0 && x.dueDate <= now),
-    pending = unpaid.reduce((v, x) => v + x.balance, 0);
-  const receipts = valid.filter((f) => f.date.startsWith(period)).reverse();
-  const status = (s) => sessions[now]?.marks[s.id],
-    present = active.filter((s) => status(s) === "P").length,
-    absent = active.filter((s) => status(s) === "A").length,
-    n = active.length;
-  const find = (id) => students.find((s) => s.id === id),
-    show = (type, item) => {
-      if (!isOwner && ["Delete student","Restore student","Deleted students","Delete record","Void"].includes(type)) return;
-      E("");
-      S(item?.id || "");
-      O({ type, item });
-    },
-    student = modal?.item,
-    kind = modal?.type;
+
+  useEffect(() => {
+    setDate(today());
+    setMonth(today().slice(0, 7));
+    loadRegister();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+      } else if (e.key === "Escape") {
+        setSearchOpen(false);
+        setModal(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!draft) return;
+    const beforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, [draft]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 3600);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  if (!month || (!live && !loadError)) {
+    return (
+      <main className="splash" role="status">
+        <span className="brandLockup" role="img" aria-label="Opening Lakshya" />
+        <small className="splash-sub">Loading Lakshya ERP 2.0…</small>
+      </main>
+    );
+  }
+
+  if (!live) {
+    return (
+      <div className="authFrame">
+        <section className="authCard">
+          <span className="brandLockup" role="img" aria-label="Lakshya" />
+          <h1>Connection interrupted</h1>
+          <p role="alert" className="error">{loadError}</p>
+          <button type="button" className="primary" onClick={loadRegister}>
+            <RefreshCw /> Retry loading register
+          </button>
+        </section>
+      </div>
+    );
+  }
+
+  const isOwner = admin.slot === 0;
+  const now = today();
+  const {
+    reservedId,
+    students,
+    deletedStudents,
+    batches,
+    sessions,
+    fees,
+    expenses,
+    tests,
+    hw,
+    holidays,
+    syllabus,
+    enquiries,
+    studentNotes,
+    commLogs,
+    settings,
+  } = derive(live);
+
+  const valid = fees.filter((f) => !f.voided);
+  const names = batches.map((b) => b.name);
+  const defaultFees = settings.defaultFees || {
+    "1": 500, "2": 500, "3": 500, "4": 500, "5": 500, "6": 500,
+    "7": 700, "8": 800, "9": 900, "10": 1200, "11": 1500, "12": 1800,
+  };
+
   function leave() {
     return !draft || confirm("Discard unsaved attendance changes?");
   }
-  function go(x, b = "") {
+
+  function navigate(targetPage, params = {}) {
     if (!leave()) return;
-    P(x);
-    A(b);
-    R(null);
-    Q("");
-    M(false);
-    F(now);
-    H(thisMonth);
-    G(false);
+    setPage(targetPage);
+    setNavParams(params || {});
+    setDraft(null);
+    setMenu(false);
+    setError("");
     window.scrollTo(0, 0);
   }
-  async function save(event, password) {
-    if (saving.current || busy) return;
-    const key=JSON.stringify(event);
-    if(pendingSave.current && pendingSave.current.key!==key){
-      E("The previous save has not been confirmed. Retry that same entry, or refresh and check the register before entering another record.");
+
+  const show = (type, item) => {
+    if (!isOwner && ["Delete student", "Restore student", "Deleted students", "Delete record", "Void"].includes(type)) {
+      setToast("Only the owner account can perform this action.");
       return;
     }
-    saving.current=true;
-    B(true);
-    E("");
+    setError("");
+    setPhotoDraft(item?.photo || "");
+    setModal({ type, item });
+  };
+
+  async function save(event, password, opts = {}) {
+    if (saving.current || busy) return;
+    const key = JSON.stringify(event);
+    const attempt =
+      pendingSave.current && pendingSave.current.key === key
+        ? pendingSave.current
+        : {
+            key,
+            seq: live.length + 1,
+            id:
+              crypto.randomUUID?.() ||
+              Array.from(crypto.getRandomValues(new Uint8Array(18)), (v) =>
+                v.toString(16).padStart(2, "0"),
+              ).join(""),
+          };
+
+    saving.current = true;
+    setBusy(true);
+    setError("");
+    pendingSave.current = attempt;
+
     try {
-      const attempt=pendingSave.current||{key,seq:events.length+1,id:crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(18)),v=>v.toString(16).padStart(2,"0")).join("")};
-      pendingSave.current=attempt;
-      const body=JSON.stringify({event,seq:attempt.seq,mutationId:attempt.id,...(password !== undefined?{password}:{})});
-      let result=null,legacy=false;
-      for(let i=0;i<2;i++){
+      const body = JSON.stringify({
+        event,
+        seq: attempt.seq,
+        mutationId: attempt.id,
+        ...(password !== undefined ? { password } : {}),
+        ...(opts.allowDuplicate ? { allowDuplicate: true } : {}),
+      });
+
+      let result = null;
+      for (let i = 0; i < 2; i++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 20000);
         let r;
         try {
-          r=await fetch("/api",{
-            method:"POST",credentials:"same-origin",cache:"no-store",
-            headers:{"Content-Type":"application/json","X-Lakshya":"1"},
-            body
+          r = await fetch("/api", {
+            method: "POST",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: { "Content-Type": "application/json", "X-Lakshya": "1" },
+            body,
+            signal: controller.signal,
           });
-        }catch{
-          if(i===0){await new Promise(resolve=>setTimeout(resolve,800));continue;}
-          throw Error("Connection interrupted. The save may already have completed. Reconnect and tap Save again to safely confirm this same entry.");
+        } catch {
+          clearTimeout(timer);
+          if (i === 0) {
+            await new Promise((res) => setTimeout(res, 700));
+            continue;
+          }
+          throw Error("Connection interrupted. Please check your network and tap Save again to safely confirm.");
         }
-        const message=await r.json().catch(()=>null);
-        if(r.ok&&message){
-          result=message;
-          legacy=message.saved!==true;
+        clearTimeout(timer);
+        const msg = await r.json().catch(() => null);
+        if (r.ok && msg?.saved === true) {
+          result = msg;
           break;
         }
-        if(r.status>=500||r.status===429||!message&&r.ok){
-          if(i===0){await new Promise(resolve=>setTimeout(resolve,800));continue;}
-          throw Error("The server could not confirm the save. Reconnect and tap Save again to safely check this entry.");
+        // On conflict with refreshed history, sync immediately & unblock future saves.
+        if (r.status === 409 && Array.isArray(msg?.latestHistory)) {
+          setLive(msg.latestHistory);
+          pendingSave.current = null;
+          throw Error(msg.error || "Register updated by another session. Review and try again.");
         }
-        if(r.status===409&&i===0){await new Promise(resolve=>setTimeout(resolve,500));continue;}
-        pendingSave.current=null;
-        if(r.status===401||r.status===403)throw Error(message?.error||"Your session has expired. Refresh, sign in and check the register before trying again.");
-        throw Error(message?.error||"Save rejected. Check the details and try again.");
+        if (r.status === 409 && msg?.duplicateWarning) {
+          pendingSave.current = null;
+          throw Error(msg.error);
+        }
+        if ((r.status >= 500 || r.status === 429) && i === 0) {
+          await new Promise((res) => setTimeout(res, 700));
+          continue;
+        }
+        pendingSave.current = null;
+        throw Error(msg?.error || "Save could not be confirmed. Check details and retry.");
       }
-      if(!result)throw Error("Save not confirmed. Reconnect and tap Save again.");
-      let seq=result.seq||attempt.seq,e=legacy?result:result.event;
-      if(Array.isArray(result.history)) L(result.history);
-      else if(isOwner) L([...events,e]);
-      else {
-        // Only older server releases use a separate refresh.
-        const response=await fetch("/api",{cache:"no-store"});
-        if(!response.ok)throw Error("Saved, but the register could not refresh. Reload and check the record.");
-        const refreshed=await response.json();
-        L(refreshed);
-        e=refreshed[seq-1]||event;
+
+      if (!result) throw Error("Save not confirmed. Retry safely.");
+      pendingSave.current = null;
+
+      if (Array.isArray(result.history)) setLive(result.history);
+      const savedEvent = result.event || event;
+      const seq = result.seq || attempt.seq;
+
+      if (event.kind === "Attendance" || (["Delete", "Edit"].includes(event.kind) && event.entity === "Attendance")) {
+        setDraft(null);
       }
-      pendingSave.current=null;
-      if(["Delete","Edit"].includes(event.kind) && event.entity==="Attendance") R(null);
-      O(null);
-      if (event.kind === "Attendance") {
-        R(null);
-        show("Daily attendance report", e);
-        if (e.delivery)
-          N(
-            Object.values(e.delivery).filter((x) => x === "Accepted").length +
-              " alerts accepted",
-          );
+
+      // If converting an enquiry, update the enquiry record cleanly right after student save.
+      if (event.kind === "Student" && event._sourceEnquiryId) {
+        const src = enquiries.find((x) => x.id === event._sourceEnquiryId);
+        if (src && Array.isArray(result.history)) {
+          const nextSeq = result.history.length + 1;
+          fetch("/api", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "X-Lakshya": "1" },
+            body: JSON.stringify({
+              seq: nextSeq,
+              mutationId: crypto.randomUUID?.() || undefined,
+              event: {
+                ...src,
+                kind: "Enquiry",
+                stage: "Admission confirmed",
+                convertedStudentId: savedEvent.id || event.id,
+              },
+            }),
+          })
+            .then((r) => r.json())
+            .then((d) => Array.isArray(d?.history) && setLive(d.history))
+            .catch(() => {});
+        }
       }
-      if (event.kind === "Payment") show("Receipt", { ...e, seq });
-      if (["Exam", "Homework"].includes(event.kind))
-        show("Messages", { ...e, seq });
-      N(
-        (e.recordAction || event.recordAction || event.kind + " saved") +
-          (event.kind === "Attendance" && attendanceConnected
-              ? " · " +
-                Object.values(e.delivery || {}).filter((v) => v === "Accepted")
-                  .length +
-                " alerts accepted"
-              : ""),
-      );
+
+      setModal(null);
+
+      if (event.kind === "Attendance") show("Daily attendance report", savedEvent);
+      else if (event.kind === "Payment") show("Receipt", { ...savedEvent, seq });
+      else if (["Exam", "Homework"].includes(event.kind)) show("Messages", { ...savedEvent, seq });
+
+      setToast(savedEvent.recordAction || event.kind + " saved");
     } catch (err) {
-      E(err.message || "Save not confirmed. Reload and check records before retrying.");
+      setError(err.message || "Save failed. Please retry.");
+      setToast(err.message || "Save failed");
     } finally {
-      saving.current=false;
-      B(false);
+      saving.current = false;
+      setBusy(false);
     }
   }
-  const passwordForm = (event, label, destructive=true) => <form onSubmit={e=>{
-    e.preventDefault();
-    const data=new FormData(e.currentTarget);
-    save({...event,...(data.get("reason")?{reason:data.get("reason")}: {})},data.get("ownerPassword"));
-  }}>
-    {field("Owner password","ownerPassword","","password",{autoComplete:"current-password",autoFocus:true})}
-    {field("Reason (optional)","reason","","text",{required:false,maxLength:500})}
-    <div className="actions">
-      <button type="button" disabled={busy} onClick={()=>O(null)}>Cancel</button>
-      <button type="submit" className={destructive?"danger-action":"primary"} disabled={busy}>{destructive?<Trash2/>:<RotateCcw/>}{busy?"Verifying…":label}</button>
-    </div>
-  </form>;
-  const action = (label, type) => btn(label, () => show(type), Plus, "primary"),
-    addStudent = () => (names.length ? show("Student") : show("Batch")),
-    monthInput = (
-      <input
-        aria-label="Month"
-        type="month"
-        value={month}
-        max="2100-12"
-        onChange={(e) =>
-          e.target.value && e.target.value <= "2100-12" && H(e.target.value)
-        }
-      />
-    );
+
+  const passwordForm = (event, label, destructive = true) => (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        save(
+          { ...event, ...(data.get("reason") ? { reason: String(data.get("reason")) } : {}) },
+          String(data.get("ownerPassword") || ""),
+        );
+      }}
+    >
+      {field("Owner password", "ownerPassword", "", "password", { autoComplete: "current-password", autoFocus: true })}
+      {field("Reason (optional)", "reason", "", "text", { required: false, maxLength: 500 })}
+      <div className="actions">
+        <button type="button" disabled={busy} onClick={() => setModal(null)}>Cancel</button>
+        <button type="submit" className={destructive ? "danger-action" : "primary"} disabled={busy}>
+          {destructive ? <Trash2 /> : <RotateCcw />}
+          {busy ? "Verifying…" : label}
+        </button>
+      </div>
+    </form>
+  );
+
   const deleteRecord = (entity, item, studentId) => {
     if (!isOwner) return;
-    const target = entity==="Batch"?item.name:entity==="Attendance"?item.date:item.seq;
-    const label = entity==="Payment"?"fee record":entity==="Exam"?(studentId?"test result":"test"):entity==="Attendance"?(studentId?"attendance mark":"attendance register"):entity.toLowerCase();
-    show("Delete record",{entity,target,student:studentId,label,description:[item.name||item.note||item.date,studentId].filter(Boolean).join(" · "),item});
+    const target = entity === "Batch" ? item.name : entity === "Attendance" ? item.date : item.seq;
+    const label =
+      entity === "Payment"
+        ? "fee record"
+        : entity === "Exam"
+          ? studentId ? "test result" : "test"
+          : entity === "Attendance"
+            ? studentId ? "attendance mark" : "attendance register"
+            : entity.toLowerCase();
+    show("Delete record", {
+      entity,
+      target,
+      student: studentId,
+      label,
+      description: [item.name || item.note || item.date, studentId].filter(Boolean).join(" · "),
+      item,
+    });
   };
-  const del = (entity, item, studentId) => isOwner && btn("Delete",()=>deleteRecord(entity,item,studentId),Trash2,"danger-link");
-  const edit = (entity,item,studentId) => btn("Edit",()=>show("Edit record",{entity,item,student:studentId}),Pencil,"link");
-  const recordActions = (entity,item,studentId) => <div className="actions">{edit(entity,item,studentId)}{del(entity,item,studentId)}</div>;
+
+  const recordActions = (entity, item, studentId) => (
+    <div className="actions">
+      {btn("Edit", () => show("Edit record", { entity, item, student: studentId }), Pencil, "link")}
+      {isOwner && entity !== "Payment" && entity !== "Expense" && btn("Delete", () => deleteRecord(entity, item, studentId), Trash2, "danger-link")}
+    </div>
+  );
+
   const profile = (s) => (
-    <button className="person" onClick={() => show("Profile", s)}>
-      <i className={"i" + (Number(s.id.slice(2)) % 4)}>
-        {s.name
-          .split(" ")
-          .map((x) => x[0])
-          .join("")
-          .slice(0, 2)}
+    <button type="button" className="person" onClick={() => show("Profile", s)}>
+      <i className={"i" + (Number((s.id || "0").slice(2)) % 4)}>
+        {(s.name || "?").split(" ").map((x) => x[0]).join("").slice(0, 2)}
       </i>
       <span>
         {s.name}
-        <small>{s.id}{s.reference&&!s.reviewed?" · Review needed":""}</small>
+        <small>{s.id}{s.reference && !s.reviewed ? " · Review needed" : ""}</small>
       </span>
     </button>
   );
-  const search = (
-      <input
-        placeholder="Name, ID, phone or board"
-        value={query}
-        onChange={(e) => Q(e.target.value)}
-      />
-    ),
-    matches = (s) =>
-      [s.name, s.id, s.phone, s.batch, groupName(s)]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.toLowerCase());
-  const chart = months(thisMonth).map((m) => [
-      m,
-      total(valid.filter((f) => f.date.startsWith(m))),
-    ]),
-    step = Math.max(
-      1000,
-      Math.ceil(Math.max(...chart.map((x) => x[1])) / 40000) * 10000,
-    );
-  const batchTable = table(
-    ["Batch", "Start time", "Students", "Attendance", "", ""],
-    batches.map((b) => [
-      <b>
-        {b.name}
-        <small>{b.subject}</small>
-      </b>,
-      b.time,
-      active.filter((s) => s.batch === b.name).length,
-      <span
-        className={
-          active.filter((s) => s.batch === b.name).length > 0 &&
-          active.filter((s) => s.batch === b.name).every(status)
-            ? "good"
-            : "wait"
-        }
-      >
-        {active.filter((s) => s.batch === b.name).length > 0 &&
-        active.filter((s) => s.batch === b.name).every(status)
-          ? "Recorded"
-          : "Pending"}
-      </span>,
-      btn(
-        active.filter((s) => s.batch === b.name).length > 0 &&
-          active.filter((s) => s.batch === b.name).every(status)
-          ? "View register"
-          : "Mark attendance",
-        () => go("Attendance", b.name),
-        null,
-        "link",
-      ),
-      recordActions("Batch",b),
-    ]),
-  );
-  const labels = {
-    Dashboard: "Overview",
-    Attendance: "Attendance register",
-    Fees: "Fee collection",
-    Academics: "Exams & homework",
-    Activity: "Activity log",
-  };
-  const paymentRows = receipts.map((f) => [
-    "REC-" + String(f.seq).padStart(6, "0"),
-    f.name,
-    fmt(f.date),
-    f.mode,
-    money(f.amount),
-    btn(
-      f.voided ? "Voided" : "Receipt",
-      () => show("Receipt", f),
-      null,
-      "link",
-    ),
-    recordActions("Payment",f),
-  ]);
-  const mainStats = stats([
-    ["Active students", n, Users],
-    ["Attendance rate", ratio(present, present + absent), CalendarCheck],
-    ["Fees collected", money(total(income)), IndianRupee],
-    ["Due to date", money(pending), Clock],
-  ]);
+
+  const openEnqCount = enquiries.filter((e) => !["Admission confirmed", "Not interested"].includes(e.stage)).length;
+  const pendingAttToday = batches.filter((b) => {
+    const list = students.filter((s) => !s.end && s.batch === b.name && (!s.join || s.join <= now));
+    return list.length > 0 && list.some((s) => !["P", "A"].includes(sessions[now]?.marks?.[s.id]));
+  }).length;
+
+  const modalKind = modal?.type;
+  const modalItem = modal?.item;
+  const isWide = modalKind === "Profile";
+  const isPaper = ["Receipt", "Attendance image", "Test image", "Daily attendance report"].includes(modalKind);
+
+  // Build historical trend points for individual test report cards
+  function testTrendFor(studentObj, testEvent) {
+    if (!studentObj) return [];
+    return tests
+      .filter((t) => {
+        const sc = t.scores?.[studentObj.id];
+        return sc != null && sc !== "" && sc !== "A" && Number.isFinite(Number(sc)) && Number(t.max) > 0;
+      })
+      .sort((a, b) => (a.date || "").localeCompare(b.date || ""))
+      .map((t) => ({ label: t.name, pct: (Number(t.scores[studentObj.id]) * 100) / Number(t.max) }));
+  }
+
   return (
     <div className="shell">
-      {menu && <div className="shade" onClick={() => M(false)} />}
+      {menu && <div className="shade" onClick={() => setMenu(false)} />}
+
+      {/* Sidebar (7 Primary Sections) */}
       <aside className={menu ? "open" : ""}>
         <div className="brand">
-          <span className="brandLockup" role="img" aria-label="Lakshya" />
+          <span className="brandLockup" role="img" aria-label="Lakshya Educational Hub" />
         </div>
-        {Object.entries(nav).filter(([x])=>isOwner||x!=="Activity").map(([x, I], i) => (
-          <div key={x}>
-            {[0, 4, 7].includes(i) && (
-              <h5>
-                {i === 0 ? "Workspace" : i === 4 ? "Management" : "Insights"}
-              </h5>
-            )}
-            {btn(x, () => go(x), I, page === x ? "active" : "")}
-          </div>
-        ))}
+        <div className="nav-list">
+          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+            const badge =
+              id === "Attendance" && pendingAttToday > 0 && !holidays.some((h) => h.date === now)
+                ? pendingAttToday
+                : id === "Admissions" && openEnqCount > 0
+                  ? openEnqCount
+                  : 0;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={page === id ? "active" : ""}
+                onClick={() => navigate(id)}
+              >
+                <Icon />
+                <span>{label}</span>
+                {badge > 0 && <span className="nav-badge">{badge}</span>}
+              </button>
+            );
+          })}
+        </div>
+
         <footer>
-          {btn("Help & setup", () => show("Setup"), CircleHelp)}
-          {btn("Admin access",()=>{if(leave())manage()},KeyRound)}
-          {btn("Sign out",()=>{if(leave())logout()},LogOut)}
+          {btn("Help & guide", () => show("Setup"), CircleHelp)}
+          {btn("Admin access", () => { if (leave()) manage(); }, KeyRound)}
+          {btn("Sign out", () => { if (leave()) logout(); }, LogOut)}
           <div className="user">
             <img className="badgeIcon" src="/brand/mark.png" alt="" />
             <b>
-              {admin.id}<small>{admin.slot===0?"Owner":"Administrator"}</small>
+              {admin.id}
+              <small>{admin.slot === 0 ? "Owner" : "Administrator"}</small>
             </b>
           </div>
         </footer>
       </aside>
+
+      {/* Main Content */}
       <div className="body">
         <header>
-          <button className="mobile" aria-label="Open navigation" onClick={()=>M(true)}><Menu /></button>
+          <button type="button" className="mobile" aria-label="Open navigation" onClick={() => setMenu(true)}>
+            <Menu />
+          </button>
           <span className="brandLockup compactLogo" role="img" aria-label="Lakshya" />
           <span className="crumb">
-            Workspace <em>/</em> <b>{page}</b>
+            {settings.shortName || "Lakshya"} <em>/</em> <b>{page}</b>
           </span>
           <span className="spacer" />
-          <span className="day">
-            <CalendarDays />
-            {fmt(now)}
-          </span>
-          {btn(
-            "Live register",
-            () => show("Setup"),
-            null,
-            "good",
+          {admin.sandbox && (
+            <span className="sandbox-pill header-sandbox">
+              <ShieldCheck /> Sandbox Preview
+            </span>
           )}
+          <button
+            type="button"
+            className="search-trigger"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Global search"
+          >
+            <Search />
+            <span className="st-label">Search students, receipts…</span>
+            <kbd>⌘K</kbd>
+          </button>
+          <span className="day">
+            <CalendarDays /> {fmt(now)}
+          </span>
         </header>
+
         <main>
-          {error && <p className="error">{error}</p>}
           <div className="row heading">
-            <h1>{labels[page] || page}</h1>
+            <div>
+              <h1>{page}</h1>
+              {page === "Lakshya Pulse" && (
+                <small>{settings.instituteName} · {settings.location} · AY {settings.academicYear}</small>
+              )}
+            </div>
             <div className="actions">
-              {page === "Dashboard" &&
-                btn("Take attendance", () => go("Attendance"), ClipboardCheck)}
-              {names.length > 0 &&
-                ["Dashboard", "Students"].includes(page) &&
-                btn("Add student", addStudent, Plus, "primary")}
-              {isOwner && page === "Students" && btn("Deleted students (" + deletedStudents.length + ")",()=>show("Deleted students"),Trash2)}
-              {page === "Batches" && action("New batch", "Batch")}
-              {["Fees", "Reports", "Expenses"].includes(page) && monthInput}
-              {page === "Fees" &&
-                active.length > 0 &&
-                btn(
-                  "Collect fee",
-                  () => show("Payment", active[0]),
-                  Plus,
-                  "primary",
-                )}
-              {page === "Expenses" && action("Add expense", "Expense")}
-              {isOwner && page === "Activity" &&
-                btn(
-                  "Export backup",
-                  () =>
-                    download(
-                      "lakshya-" + now + ".json",
-                      JSON.stringify(events),
-                    ),
-                  Download,
-                )}
+              {page === "Students" && (
+                <button type="button" className="primary" onClick={() => (names.length ? show("Student") : show("Batch"))}>
+                  <Plus /> Add student
+                </button>
+              )}
+              {page === "Lakshya Pulse" && names.length > 0 && (
+                <button type="button" className="primary" onClick={() => show("Payment", students.find((s) => !s.end))}>
+                  <Plus /> Collect fee
+                </button>
+              )}
             </div>
           </div>
-          {!names.length && page !== "Batches" && (
-            <section className="row">
+
+          {!names.length && page !== "More" && (
+            <section className="row" style={{ marginBottom: 16 }}>
               <div>
-                <h2>Start with a batch</h2>Create one shared batch for all
-                standards. Class and board are set on each student.
+                <h2>Create your first batch</h2>
+                <small>Add a batch before registering students and marking attendance.</small>
               </div>
-              {action("New batch", "Batch")}
+              {btn("New batch", () => show("Batch"), Plus, "primary")}
             </section>
           )}
-          {page === "Dashboard" && (
-            <>
-              {mainStats}
-              {!!students.filter(s=>s.reference&&!s.reviewed).length&&<section className="row"><div><b>{students.filter(s=>s.reference&&!s.reviewed).length} imported profiles to review</b><small>Old balances and enrollment status are not verified. Review before relying on due totals.</small></div>{btn("Review students",()=>go("Students"))}</section>}
-              <div className="grid">
-                <section>
-                  <div className="row">
-                    <h2>Fee collections</h2>
-                    <small>Last 6 months</small>
-                  </div>
-                  <div className="chart">
-                    {[4, 3, 2, 1, 0].map((k) => (
-                      <div key={k}>
-                        <small>
-                          ₹{(k * step) / 1000}
-                          {k ? "k" : ""}
-                        </small>
-                        <hr />
-                      </div>
-                    ))}
-                    <div className="bars">
-                      {chart.map(([m, v]) => (
-                        <div key={m}>
-                          <div
-                            title={money(v)}
-                            style={{ height: (v / step) * 25 + "%" }}
-                          >
-                            <span>{money(v)}</span>
-                          </div>
-                          <small>
-                            {new Date(m + "-01").toLocaleString("en", {
-                              month: "short",
-                            })}
-                          </small>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </section>
-                <section>
-                  <div className="row">
-                    <h2>Today’s attendance</h2>
-                    {btn("View", () => go("Attendance"), null, "link")}
-                  </div>
-                  <div
-                    className="ring"
-                    style={{
-                      "--ring":
-                        "conic-gradient(#ddc6ff " +
-                        (100 * present) / (n || 1) +
-                        "%,#d97595 0 " +
-                        (100 * (present + absent)) / (n || 1) +
-                        "%,#ffffff38 0)",
-                    }}
-                  >
-                    <div>
-                      <strong>
-                        {present}/{n}
-                      </strong>
-                      <small>Present</small>
-                    </div>
-                  </div>
-                  <div className="legend">
-                    {[
-                      ["Present", present],
-                      ["Absent", absent],
-                      ["Unmarked", n - present - absent],
-                    ].map(([l, v]) => (
-                      <span key={l}>
-                        {l} <b>{v}</b>
-                      </span>
-                    ))}
-                  </div>
-                </section>
-              </div>
-              <section>
-                <div className="row">
-                  <h2>Batch overview</h2>
-                  {btn("Manage batches", () => go("Batches"), null, "link")}
-                </div>
-                {batchTable}
-              </section>
-            </>
-          )}
-          {page === "Batches" && <section>{batchTable}</section>}
-          {page === "Students" && (
-            <section>
-              <div className="row">
-                {search}
-                {btn(
-                  "Export CSV",
-                  () =>
-                    csv("students", [
-                      [
-                        "ID",
-                        "Name",
-                        "Parent",
-                        "Phone",
-                        "Batch",
-                        "Standard",
-                        "Board",
-                        "Fee",
-                        "Joined",
-                        "Left",
-                      ],
-                      ...students.map((s) => [
-                        s.id,
-                        s.name,
-                        s.parent,
-                        s.phone,
-                        s.batch,
-                        s.grade,
-                        s.board,
-                        s.fee,
-                        s.join,
-                        s.end,
-                      ]),
-                    ]),
-                  Download,
-                )}
-              </div>
-              {table(
-                [
-                  "Student",
-                  "Class & board",
-                  "Joined",
-                  "Parent phone",
-                  "Monthly fee",
-                  "Status",
-                  "Actions",
-                ],
-                students
-                  .filter(matches)
-                  .map((s) => [
-                    profile(s),
-                    groupName(s),
-                    s.join ? fmt(s.join) : "Not recorded",
-                    s.phone || "—",
-                    money(s.fee),
-                    s.end ? "Inactive" : s.reference&&!s.reviewed ? <span className="wait">Review needed</span> : "Active",
-                    <div className="actions">{btn("Edit",()=>show("Student",s),Pencil,"link")}{isOwner && <button type="button" className="danger-link" aria-label={"Delete "+s.name} onClick={()=>show("Delete student",s)}><Trash2/> Delete</button>}</div>,
-                  ]),
-              )}
-            </section>
-          )}
-          {page === "Attendance" && (
-            <section>
-              <div className="row">
-                <h2>All students · {roster.length}</h2>
-                {current && !draft && recordActions("Attendance",current)}
-                <input
-                  aria-label="Date"
-                  type="date"
-                  max={now}
-                  value={date}
-                  onChange={(e) => {
-                    if (e.target.value && e.target.value <= now && leave()) {
-                      F(e.target.value);
-                      R(null);
-                    }
-                  }}
-                />
-              </div>
-              <div className="row">
-                <b>
-                  {p} present · {a} absent · {roster.length - p - a} unmarked
-                </b>
-                {btn(
-                  "All present",
-                  () => {
-                    if (
-                      !a ||
-                      confirm(
-                        "Replace all absences with present for the entire register?",
-                      )
-                    )
-                      R(Object.fromEntries(roster.map((s) => [s.id, "P"])));
-                  },
-                  Check,
-                )}
-              </div>
-              <small className="hint">
-                {!attendanceConnected
-                    ? "WhatsApp not connected · A daily PNG and individual absence-message drafts are created after saving."
-                    : date !== now
-                      ? "Historical register · No alerts"
-                      : "Only new absences trigger an alert to opted-in parents."}
-              </small>
-              {current && !draft && <>
-                <div className="row">{btn("View daily attendance PNG",()=>show("Daily attendance report",current),Download,"primary")}</div>
-                <details><summary>Individual absence messages</summary><AbsenceMessages event={current} students={roster} connected={attendanceConnected}/></details>
-              </>}
-              <div className="row">
-                {search}
-                {query && btn("Clear", () => Q(""))}
-              </div>
-              {roster.filter(matches).map((s) => (
-                <div className="line" key={s.id}>
-                  {profile(s)}
-                  <small className="classLabel">{groupName(s)}</small>
-                  <div className="actions">
-                    {!draft && current?.marks?.[s.id] && recordActions("Attendance",current,s.id)}
-                    {["P", "A"].map((v) => (
-                      <button
-                        key={v}
-                        className={marks[s.id] === v ? v : ""}
-                        onClick={() => R({ ...marks, [s.id]: v })}
-                      >
-                        {v === "P" ? "Present" : "Absent"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-              {!roster.length ? (
-                <p>No students enrolled on this date.</p>
-              ) : (
-                <div className="row dock">
-                  <small>
-                    {draft
-                      ? "Unsaved changes"
-                      : current
-                        ? "Saved"
-                        : "New session"}
-                  </small>
-                  <button
-                    className="primary"
-                    disabled={!draft || busy || p + a !== roster.length}
-                    onClick={() =>
-                      save({
-                        kind: "Attendance",
-                        batch: "All students",
-                        date,
-                        marks: Object.fromEntries(roster.map(s=>[s.id,marks[s.id]])),
-                        send: attendanceConnected && date === now,
-                      })
-                    }
-                  >
-                    Save attendance
-                  </button>
-                </div>
-              )}
-            </section>
-          )}
-          {page === "Fees" && (
-            <>
-              <section>
-                <div className="row">
-                  <div>
-                    <h2>
-                      {money(pending)} due through{" "}
-                      {period < thisMonth ? period : fmt(now)}
-                    </h2>
-                    <small>
-                      Includes verified unpaid earlier cycles. Unreviewed imported students are excluded from dues until checked.
-                    </small>
-                  </div>
-                  {btn(filter ? "Show month" : "All overdue & due today", () =>
-                    G(!filter),
-                  )}
-                </div>
-                {students.some(s=>s.reference&&!s.reviewed)&&<div className="hint">{students.filter(s=>s.reference&&!s.reviewed).length} imported students need review. <button type="button" onClick={()=>go("Students")}>Review roster</button></div>}
-                {search}
-                {table(
-                  ["Student", "Tuition period", "Due date", "Balance", ""],
-                  (filter ? unpaid : monthBills)
-                    .filter((x) => matches(x.s))
-                    .sort((x, y) => x.dueDate.localeCompare(y.dueDate))
-                    .map((x) => [
-                      profile(x.s),
-                      <span>
-                        {fmt(x.start)} – {fmt(x.end)}
-                        <small>Joined {fmt(x.s.join)}</small>
-                      </span>,
-                      fmt(x.dueDate),
-                      <b>
-                        {money(x.balance)}
-                        <small>
-                          {x.balance
-                            ? x.dueDate > now
-                              ? "Upcoming"
-                              : x.dueDate === now
-                                ? "Due today"
-                                : "Overdue"
-                            : "Paid"}
-                        </small>
-                      </b>,
-                      x.balance ? (
-                        btn(
-                          "Collect",
-                          () =>
-                            show("Payment", { ...x.s, cycleMonth: x.period }),
-                          null,
-                          "link",
-                        )
-                      ) : (
-                        <span className="good">Paid</span>
-                      ),
-                    ]),
-                )}
-              </section>
-              <section>
-                <h2>Payments received · {period}</h2>
-                {table(
-                  ["Number", "Student", "Received", "Mode", "Paid", "", ""],
-                  paymentRows,
-                )}
-              </section>
-            </>
-          )}
-          {page === "Expenses" && (
-            <section>
-              <h2>Total expenses · {money(total(costs))}</h2>
-              {table(
-                ["Date", "Category", "Details", "Mode", "Amount", ""],
-                costs.map((e) => [
-                  fmt(e.date),
-                  e.category,
-                  e.note,
-                  e.mode,
-                  money(e.amount),
-                  recordActions("Expense",e),
-                ]),
-              )}
-            </section>
-          )}
-          {page === "Academics" && (
-            <Academic
-              {...{ students, tests, hw, show, connected, table, btn, del:recordActions }}
+
+          {page === "Lakshya Pulse" && (
+            <LakshyaPulse
+              students={students}
+              batches={batches}
+              sessions={sessions}
+              validFees={valid}
+              expenses={expenses}
+              tests={tests}
+              syllabus={syllabus}
+              enquiries={enquiries}
+              holidays={holidays}
+              history={live}
+              isOwner={isOwner}
+              now={now}
+              onNavigate={navigate}
+              onOpenStudent={(s) => show("Profile", s)}
+              onQuickAction={(kind) => {
+                if (kind === "Payment") show("Payment", students.find((s) => !s.end));
+                else if (kind === "Student") show(names.length ? "Student" : "Batch");
+                else if (kind === "Enquiry") navigate("Admissions");
+                else show(kind);
+              }}
             />
           )}
-          {page === "Reports" && (
-            <>
-              {stats([
-                ["Received", money(total(income)), Wallet],
-                ["Expenses", money(total(costs)), ReceiptText],
-                [
-                  "Net cash flow",
-                  money(total(income) - total(costs)),
-                  ChartColumn,
-                ],
-                ["Due to date", money(pending), Clock],
-              ])}
-              <section>
-                <div className="row">
-                  <h2>Cash flow register</h2>
-                  {btn(
-                    "Export CSV",
-                    () =>
-                      csv("ledger-" + period, [
-                        [
-                          "Date",
-                          "Type",
-                          "Details",
-                          "Mode",
-                          "Amount",
-                          "Reference",
-                        ],
-                        ...[...income, ...costs].map((e) => [
-                          e.date,
-                          e.kind,
-                          e.name || e.note,
-                          e.mode,
-                          e.kind === "Payment" ? e.amount : -e.amount,
-                          e.seq,
-                        ]),
-                      ]),
-                    Download,
-                  )}
-                </div>
-                {table(
-                  ["Method", "Received", "Spent", "Net"],
-                  ["Cash", "UPI", "Bank"].map((m) => {
-                    let x = total(income.filter((e) => e.mode === m)),
-                      y = total(costs.filter((e) => e.mode === m));
-                    return [m, money(x), money(y), money(x - y)];
-                  }),
-                )}
-                <h3>Transactions</h3>
-                {table(
-                  ["Date", "Description", "Mode", "In", "Out", "Running net", ""],
-                  [...income, ...costs]
-                    .sort(
-                      (a, b) => a.date.localeCompare(b.date) || a.seq - b.seq,
-                    )
-                    .map((e, i, list) => [
-                      fmt(e.date),
-                      e.name || e.note,
-                      e.mode,
-                      e.kind === "Payment" ? money(e.amount) : "—",
-                      e.kind === "Expense" ? money(e.amount) : "—",
-                      money(
-                        list
-                          .slice(0, i + 1)
-                          .reduce(
-                            (a, v) =>
-                              a +
-                              (v.kind === "Payment" ? 1 : -1) *
-                                Number(v.amount),
-                            0,
-                          ),
-                      ),
-                      recordActions(e.kind,e),
-                    ]),
-                )}
-              </section>
-              <section>
-                <div className="row">
-                  <h2>Monthly attendance</h2>
-                  {btn(
-                    "Export CSV",
-                    () =>
-                      csv("attendance-" + month, [
-                        ["Date", "Student ID", "Name", "Status"],
-                        ...Object.values(sessions)
-                          .filter((e) => e.date.startsWith(month))
-                          .flatMap((e) =>
-                            Object.entries(e.marks).map(([id, v]) => [
-                              e.date,
-                              id,
-                              find(id)?.name,
-                              v,
-                            ]),
-                          ),
-                      ]),
-                    Download,
-                  )}
-                </div>
-                {table(
-                  [
-                    "Student",
-                    "Present",
-                    "Absent",
-                    "Attendance",
-                    "Monthly log",
-                    "WhatsApp",
-                  ],
-                  billable.map((s) => {
-                    let list = Object.values(sessions).filter(
-                        (e) => e.date.startsWith(month) && e.marks[s.id],
-                      ),
-                      count = list.filter((e) => e.marks[s.id] === "P").length;
-                    return [
-                      profile(s),
-                      count,
-                      list.length - count,
-                      ratio(count, list.length),
-                      list.length
-                        ? btn(
-                            "Image",
-                            () => show("Attendance image", { student:s, period:month }),
-                            Download,
-                          )
-                        : "—",
-                      delivery.find(
-                            (v) => v.period === month && v.student === s.id,
-                          )?.status || "Not sent",
-                    ];
-                  }),
-                )}
-              </section>
-            </>
+
+          {page === "Students" && (
+            <StudentsView
+              students={students}
+              batches={batches}
+              validFees={valid}
+              isOwner={isOwner}
+              deletedCount={deletedStudents.length}
+              show={show}
+              exportCsv={exportCsv}
+              profile={profile}
+            />
           )}
-          {isOwner && page === "Activity" && (
-            <section>
-              <div className="row"><h2>Owner-only history</h2><div className="actions">{btn("All activity",()=>setAuditOnly(false),null,!auditOnly?"primary":"")}{btn("Deletions & restores",()=>setAuditOnly(true),Trash2,auditOnly?"primary":"")}</div></div>
-              {table(
-                ["Reference", "Action", "Details", "Admin", "Recorded"],
-                events
-                  .map((e,i)=>({...e,reference:i+1}))
-                  .filter(e=>!auditOnly||e.kind==="Delete"||e.kind==="Void"||/deleted student|restored student/i.test(e.recordAction||""))
-                  .reverse()
-                  .map((e) => [
-                    e.reference,
-                    e.recordAction || e.kind,
-                    [e.name || e.batch || e.note || e.date || "",e.target ? "Target: "+e.target:"",e.reason].filter(Boolean).join(" · "),
-                    e.recordedBy || "—",
-                    new Date(e.stamp).toLocaleString("en-IN", {
-                      timeZone: "Asia/Kolkata",
-                    }),
-                  ]),
-              )}
-            </section>
+
+          {page === "Attendance" && (
+            <AttendanceView
+              students={students}
+              batches={batches}
+              sessions={sessions}
+              holidays={holidays}
+              date={date}
+              setDate={setDate}
+              draft={draft}
+              setDraft={setDraft}
+              initialBatch={navParams.batch || ""}
+              now={now}
+              connected={attendanceConnected}
+              busy={busy}
+              save={save}
+              show={show}
+              leave={leave}
+              recordActions={recordActions}
+              profile={profile}
+            />
+          )}
+
+          {page === "Fees & Finance" && (
+            <FeesFinanceView
+              students={students}
+              allFees={fees}
+              expenses={expenses}
+              month={month}
+              setMonth={setMonth}
+              now={now}
+              isOwner={isOwner}
+              busy={busy}
+              initialTab={navParams.tab || "collection"}
+              initialFilter={navParams.filter || "month"}
+              show={show}
+              save={save}
+              recordActions={recordActions}
+              profile={profile}
+              exportCsv={exportCsv}
+            />
+          )}
+
+          {page === "Academics" && (
+            <Academic
+              students={students}
+              batches={batches}
+              tests={tests}
+              hw={hw}
+              syllabus={syllabus}
+              initialTab={navParams.tab || "tests"}
+              show={show}
+              save={save}
+              busy={busy}
+              table={table}
+              btn={btn}
+              del={recordActions}
+              now={now}
+            />
+          )}
+
+          {page === "Admissions" && (
+            <AdmissionsView
+              enquiries={enquiries}
+              students={students}
+              initialStage={navParams.stage || ""}
+              now={now}
+              busy={busy}
+              save={save}
+              onConvertToStudent={(enq) => show("Student", { _converting: enq, name: enq.name, parent: enq.parent, phone: enq.phone, grade: enq.grade, board: enq.board, school: enq.school, fee: enq.proposedFee, join: now })}
+            />
+          )}
+
+          {page === "More" && (
+            <MoreView
+              initialTab={navParams.tab || "reports"}
+              students={students}
+              batches={batches}
+              sessions={sessions}
+              allFees={fees}
+              expenses={expenses}
+              tests={tests}
+              holidays={holidays}
+              commLogs={commLogs}
+              settings={settings}
+              history={live}
+              isOwner={isOwner}
+              admin={admin}
+              now={now}
+              busy={busy}
+              connected={attendanceConnected}
+              save={save}
+              show={show}
+              recordActions={recordActions}
+              exportCsv={exportCsv}
+              manageAccess={() => { if (leave()) manage(); }}
+              logout={() => { if (leave()) logout(); }}
+              profile={profile}
+            />
           )}
         </main>
       </div>
-      {toast && (
-        <div className="toast" role="status">
-          {toast}
-        </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="bottom-nav" aria-label="Mobile navigation">
+        {MOBILE_NAV.map((id) => {
+          const item = NAV_ITEMS.find((x) => x.id === id);
+          const Icon = item.icon;
+          const showDot =
+            (id === "Attendance" && pendingAttToday > 0) ||
+            (id === "More" && openEnqCount > 0);
+          return (
+            <button
+              key={id}
+              type="button"
+              className={page === id || (id === "More" && ["Academics", "Admissions"].includes(page)) ? "active" : ""}
+              onClick={() => navigate(id)}
+            >
+              <Icon />
+              <span>{item.short}</span>
+              {showDot && <span className="bn-dot" />}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Global Search Modal */}
+      {searchOpen && (
+        <GlobalSearch
+          students={students}
+          fees={fees}
+          onClose={() => setSearchOpen(false)}
+          onStudent360={(s) => show("Profile", s)}
+          onCollectFee={(s) => show("Payment", s)}
+          onReceipt={(f) => show("Receipt", f)}
+          onAttendance={(batchName) => navigate("Attendance", { batch: batchName || "" })}
+        />
       )}
+
+      {toast && <div className="toast" role="status">{toast}</div>}
+
+      {/* Modal Layer */}
       {modal && (
-        <div className="overlay">
+        <div className="overlay" onClick={(e) => e.target === e.currentTarget && setModal(null)}>
           <section
-            className={["Receipt","Attendance image","Test image","Daily attendance report"].includes(kind) ? "paperModal" : ""}
+            className={isPaper ? "paperModal" : isWide ? "wideModal" : ""}
             role="dialog"
-            aria-label={kind}
+            aria-label={modalKind}
           >
             <div className="row nop">
               <h2>
-                {kind === "Student"
-                  ? student
-                    ? "Edit student"
-                    : "Add student"
-                  : kind === "Payment"
+                {modalKind === "Student"
+                  ? modalItem?._converting
+                    ? "Convert enquiry to student"
+                    : modalItem
+                      ? "Edit student"
+                      : "Add student"
+                  : modalKind === "Payment"
                     ? "Collect fee"
-                    : kind}
+                    : modalKind === "Profile"
+                      ? "Student 360"
+                      : modalKind === "Void"
+                        ? "Reverse / Void transaction"
+                        : modalKind}
               </h2>
-              {btn("Close", () => O(null), X, "link")}
+              {btn("Close", () => setModal(null), X, "link")}
             </div>
-            {kind === "Setup" ? (
+
+            {modalKind === "Setup" ? (
               <>
                 <span className="brandLockup setupLogo" role="img" aria-label="Lakshya" />
-                <p>
-                  Your live records are saved privately. The owner can use Activity to download a backup.
-                </p>
-                <p>
-                  Start by creating a batch and adding students. Your first fee
-                  is due one month after joining. A 15 May admission covers 15
-                  May to 14 June and is due 15 June. Short months use their last
-                  day. Earlier fee months are treated as cycle start months.
-                  Create a new student ID if a student rejoins. One shared
-                  attendance register per day covers every standard.
-                </p>
-                <p>
-                  Download or share a PNG receipt, attendance report or individual test report. WhatsApp image sending is manual until API setup is complete. Google Drive backup is disconnected.
-                </p>
+                <p><b>Lakshya ERP 2.0</b> — Unified Dusky Glass edition for {settings.instituteName} ({settings.location}).</p>
+                <p>Fee cycles follow each student’s exact joining date. A 15 May admission covers 15 May to 14 June and is due 15 June. Attendance never alters tuition fees automatically.</p>
+                <p>Exports generate crisp 2× PNG and PDF reports ready for iPhone &amp; WhatsApp. WhatsApp automated sending remains disabled until official Cloud API / OpenWA is configured.</p>
+                {admin.sandbox && (
+                  <p className="hint"><b>Isolated Sandbox Mode:</b> Running on local storage with synthetic test data. Cannot modify live production student records.</p>
+                )}
               </>
-            ) : kind === "Receipt" ? (
+            ) : modalKind === "Receipt" ? (
               <Receipt
-                e={student}
-                s={find(student.student)}
-                {...{ fees, show, del:recordActions }}
+                e={modalItem}
+                s={students.find((x) => x.id === modalItem.student)}
+                fees={fees}
+                settings={settings}
+                del={(entity, e) => isOwner && btn("Void", () => show("Void", e), Ban, "danger-link")}
               />
-            ) : kind === "Payment" ? (
-              <Payment
-                initial={student}
-                {...{ students, valid, now, save, busy }}
-              />
-            ) : kind === "Messages" ? (
-              <><Messages event={student} {...{ students, show }} />{recordActions(student.kind,student)}</>
-            ) : kind === "Daily attendance report" ? (
-              <DailyAttendanceReport event={student} students={students} connected={attendanceConnected}/>
-            ) : kind === "Attendance image" ? (
-              <ReportImage type="attendance" data={{log:getLog(sessions,student.student,student.period)}} student={student.student}/>
-            ) : kind === "Test image" ? (
-              <ReportImage type="test" data={{event:student.event,summary:results(student.event.scores,student.event.max)}} student={student.student}>
-                <button onClick={()=>show("Messages",student.event)}>Back to test results</button>{recordActions("Exam",student.event,student.student.id)}
-              </ReportImage>
-            ) : ["Exam", "Homework"].includes(kind) ? (
-              <Composer {...{ kind, students, save, busy, connected }} />
-            ) : kind === "Deleted students" ? (
+            ) : modalKind === "Payment" ? (
+              <Payment initial={modalItem} students={students} valid={valid} now={now} save={save} busy={busy} />
+            ) : modalKind === "Messages" ? (
               <>
-                <p>Deleted students are hidden from the register, attendance, fees and report totals. Restore a student to bring back the original record and all linked history.</p>
-                {deletedStudents.length ? table(
-                  ["Student", "Class & board", "Deleted on", "Action"],
-                  deletedStudents.map(s => [
-                    <span><b>{s.name}</b><small>{s.id}</small></span>,
-                    groupName(s),
-                    s.stamp ? new Date(s.stamp).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"}) : "—",
-                    btn("Restore",()=>show("Restore student",s),RotateCcw,"primary"),
-                  ]),
-                ) : <div className="hint">No deleted students.</div>}
+                <Messages event={modalItem} students={students} show={show} />
+                {recordActions(modalItem.kind, modalItem)}
               </>
-            ) : kind === "Delete student" ? (
+            ) : modalKind === "Daily attendance report" ? (
+              <DailyAttendanceReport event={modalItem} students={students} connected={attendanceConnected} holidays={holidays} settings={settings} />
+            ) : modalKind === "Attendance image" ? (
+              <ReportImage
+                type="attendance"
+                data={{ log: getLog(sessions, modalItem.student, modalItem.period, holidays, settings.excludeHolidays) }}
+                student={modalItem.student}
+                settings={settings}
+              />
+            ) : modalKind === "Test image" ? (
+              <ReportImage
+                type="test"
+                data={{
+                  event: modalItem.event,
+                  summary: results(modalItem.event.scores, modalItem.event.max),
+                  trend: testTrendFor(modalItem.student, modalItem.event),
+                }}
+                student={modalItem.student}
+                settings={settings}
+              >
+                <button type="button" onClick={() => show("Messages", modalItem.event)}>All results</button>
+              </ReportImage>
+            ) : ["Exam", "Homework"].includes(modalKind) ? (
+              <Composer kind={modalKind} students={students} save={save} busy={busy} connected={attendanceConnected} />
+            ) : modalKind === "Profile" ? (
+              <Student360
+                student={students.find((x) => x.id === modalItem.id) || modalItem}
+                allFees={fees}
+                sessions={sessions}
+                tests={tests}
+                holidays={holidays}
+                excludeHolidays={settings.excludeHolidays !== false}
+                studentNotes={studentNotes}
+                commLogs={commLogs}
+                isOwner={isOwner}
+                now={now}
+                show={show}
+                recordActions={recordActions}
+                save={save}
+                busy={busy}
+                exportCsv={exportCsv}
+              />
+            ) : modalKind === "Deleted students" ? (
+              <>
+                <p>Deleted students are hidden from active views. Restore a student to bring back their original ID and linked history.</p>
+                {deletedStudents.length
+                  ? table(
+                      ["Student", "Class", "Action"],
+                      deletedStudents.map((s) => [
+                        <span><b>{s.name}</b><small>{s.id}</small></span>,
+                        `${s.grade || ""} ${s.board || ""}`,
+                        btn("Restore", () => show("Restore student", s), RotateCcw, "primary"),
+                      ]),
+                    )
+                  : <div className="hint">No deleted students in archive.</div>}
+              </>
+            ) : modalKind === "Delete student" ? (
               <>
                 <div className="delete-summary">
-                  <Trash2 aria-hidden="true"/>
-                  <div><b>{student.name}</b><small>{student.id} · {groupName(student)}</small></div>
+                  <Trash2 />
+                  <div><b>{modalItem.name}</b><small>{modalItem.id}</small></div>
                 </div>
-                <p>This removes the student from your active records and reports. Their linked attendance, test results and fee receipts will also be hidden until restored.</p>
-                {(() => {
-                  const payments=valid.filter(f=>f.student===student.id);
-                  const attendanceDays=Object.values(sessions).filter(e=>e.marks?.[student.id]).length;
-                  const exams=tests.filter(e=>student.id in (e.scores||{})).length;
-                  return <div className="delete-impact">
-                    <div><span>Recorded fees</span><b>{money(total(payments))}</b></div>
-                    <div><span>Attendance days</span><b>{attendanceDays}</b></div>
-                    <div><span>Test records</span><b>{exams}</b></div>
-                  </div>;
-                })()}
-                <p className="hint">This action is reversible in Students → Deleted students. For real students who have left, use the leaving date instead to retain their historical fees and reports.</p>
-                {passwordForm(studentVisibilityEvent(student,true),"Delete student")}
+                <p>Reversible from Students → Archive. For students who left normally, set a leaving date instead to retain financial &amp; academic history.</p>
+                {passwordForm(studentVisibilityEvent(modalItem, true), "Delete student")}
               </>
-            ) : kind === "Restore student" ? (
+            ) : modalKind === "Restore student" ? (
               <>
-                <p>Restore <b>{student.name}</b> ({student.id}) and all their linked records? Their original joining and leaving dates will be kept.</p>
-                {passwordForm(studentVisibilityEvent(student,false),"Restore student",false)}
+                <p>Restore <b>{modalItem.name}</b> ({modalItem.id}) and all linked history?</p>
+                {passwordForm(studentVisibilityEvent(modalItem, false), "Restore student", false)}
               </>
-            ) : kind === "Edit record" ? (
-              <EditRecord data={student} students={students} now={now} busy={busy} save={save} close={()=>O(null)} />
-            ) : kind === "Delete record" ? (
+            ) : modalKind === "Delete record" ? (
               <>
-                <div className="delete-summary"><Trash2/><div><b>Delete {student.label}</b><small>{student.description}</small></div></div>
-                <p>{student.entity==="Batch"?"Students will remain enrolled, but will be unassigned from this batch. Their fees, attendance and tests will be preserved.":student.entity==="Payment"?"This payment will be removed from fee collection and the cash flow register. The outstanding balance will be recalculated.":"This record will be removed from active registers and reports."}</p>
-                <p className="hint">Only the owner can confirm. The original record and deletion will remain in your private Activity log. Previously shared messages or images cannot be recalled.</p>
-                {passwordForm({kind:"Delete",entity:student.entity,target:student.target,student:student.student},"Delete "+student.label)}
-              </>
-            ) : kind === "Profile" ? (
-              <>
-                <img className="printLogo" src="/brand/lockup-dark.png" alt="Lakshya" /><h1>{student.name}</h1>
-                <p>
-                  {student.id} · {groupName(student)} · {money(student.fee)}
-                  /month
-                </p>
-                <p>
-                  {student.parent} {student.phone} · Joined {student.join ? fmt(student.join) : "Not recorded"}
-                </p>
-                <div className="actions nop">
-                  {btn("Edit details", () => show("Student", student))}
-                  {isOwner && btn("Delete student", () => show("Delete student", student), Trash2, "danger-link")}
-                  {!student.end &&
-                    btn(
-                      "Collect fee",
-                      () => show("Payment", student),
-                      Plus,
-                      "primary",
-                    )}
+                <div className="delete-summary">
+                  <Trash2 />
+                  <div><b>Delete {modalItem.label}</b><small>{modalItem.description}</small></div>
                 </div>
-                <h3>Payments</h3>
-                {table(
-                  ["Month", "Amount", "Receipt", ""],
-                  valid
-                    .filter((e) => e.student === student.id)
-                    .map((e) => [
-                      e.info?.start&&e.info?.end ? fmt(e.info.start)+" – "+fmt(e.info.end) : fmt(cycle(student, e.period).start),
-                      money(e.amount),
-                      btn(
-                        "REC-" + String(e.seq).padStart(6),
-                        () => show("Receipt", e),
-                        null,
-                        "link",
-                      ),
-                      recordActions("Payment",e),
-                    ]),
-                )}
-                <h3>Attendance</h3>
-                {table(
-                  ["Session", "Status", ""],
-                  Object.values(sessions)
-                    .filter((e) => e.marks[student.id])
-                    .map((e) => [
-                      fmt(e.date),
-                      e.marks[student.id] === "P" ? "Present" : "Absent",
-                      recordActions("Attendance",e,student.id),
-                    ]),
-                )}
-                <h3>Test scores</h3>
-                {table(
-                  ["Test", "Marks", "Result", ""],
-                  tests
-                    .filter((e) => student.id in e.scores)
-                    .map((e) => [
-                      e.name,
-                      e.scores[student.id] === "A"
-                        ? "Absent"
-                        : e.scores[student.id] + "/" + e.max,
-                      e.scores[student.id] === "A"
-                        ? "—"
-                        : ratio(e.scores[student.id], e.max),
-                      recordActions("Exam",e,student.id),
-                    ]),
-                )}
+                <p className="hint">Preserved permanently in the owner Activity log.</p>
+                {passwordForm({ kind: "Delete", entity: modalItem.entity, target: modalItem.target, student: modalItem.student }, "Delete " + modalItem.label)}
               </>
+            ) : modalKind === "Void" ? (
+              <>
+                <div className="delete-summary">
+                  <Ban />
+                  <div><b>{modalItem.kind === "Payment" ? `REC-${String(modalItem.seq).padStart(6, "0")}` : modalItem.category}</b><small>{modalItem.name || modalItem.note} · {money(modalItem.amount)}</small></div>
+                </div>
+                <p>This reverses <b>{money(modalItem.amount)}</b> in reports and recalculates balances while preserving the original transaction permanently in audit history.</p>
+                {passwordForm({ kind: "Void", target: modalItem.seq }, "Confirm void / reversal")}
+              </>
+            ) : modalKind === "Edit record" ? (
+              <EditRecord data={modalItem} students={students} now={now} busy={busy} save={save} close={() => setModal(null)} />
             ) : (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   let v = Object.fromEntries(new FormData(e.currentTarget));
-                  for (let k in v) v[k] = v[k].trim();
-                  if (
-                    kind === "Batch" &&
-                    names.some((x) => x.toLowerCase() === v.name.toLowerCase())
-                  )
-                    return alert("Batch already exists.");
-                  if (kind === "Student") {
+                  for (const k in v) if (typeof v[k] === "string") v[k] = v[k].trim();
+                  if (modalKind === "Batch" && names.some((x) => x.toLowerCase() === v.name.toLowerCase())) {
+                    return setError("Batch already exists.");
+                  }
+                  if (modalKind === "Student") {
+                    const isEdit = modalItem && !modalItem._converting;
                     v.optIn = v.optIn === "on";
                     v.reviewed = v.reviewed === "on";
-                    if (
-                      student &&
-                      student.join !== v.join &&
-                      fees.some((f) => f.student === student.id && !f.voided)
-                    )
-                      return alert(
-                        "Joining date is fixed once a payment exists.",
-                      );
-                    v.id = student?.id || reservedId;
-                    if (student) v = { ...student, ...v };
+                    if (photoDraft) v.photo = photoDraft;
+                    v.id = isEdit ? modalItem.id : reservedId;
+                    if (isEdit) v = { ...modalItem, ...v };
                     v.deleted = false;
-                    v.recordAction = student ? "Edited student" : "Added student";
-                    if (v.end && v.end < v.join)
-                      return alert("Check the leaving date.");
+                    v.academicYear = v.academicYear || settings.academicYear;
+                    if (modalItem?._converting) v._sourceEnquiryId = modalItem._converting.id;
                   }
-                  if (kind === "Void") return;
-                  save({ ...v, kind });
+                  save({ ...v, kind: modalKind });
                 }}
               >
-                {kind === "Batch" && (
+                {modalKind === "Batch" && (
                   <>
-                    {field("Batch name", "name", "", "text", {
-                      pattern: ".*\\S.*",
-                    })}
-                    {field("Subject", "subject")}
+                    {field("Batch name", "name", "", "text", { pattern: ".*\\S.*" })}
+                    {field("Subject", "subject", "Maths & Science")}
                     {field("Start time", "time", "16:00", "time")}
                   </>
                 )}
-                {kind === "Student" && (
+
+                {modalKind === "Student" && (
                   <>
-                    {field("Student name", "name", student?.name, "text", {
-                      pattern: ".*\\S.*",
-                    })}
-                    {field("Parent name", "parent", student?.parent,"text",{required:false})}
-                    {field(
-                      "Parent mobile · 10 digits",
-                      "phone",
-                      student?.phone,
-                      "tel",
-                      { pattern: "[0-9]{10}",required:false },
-                    )}
+                    {field("Student full name", "name", modalItem?.name || "", "text", { pattern: ".*\\S.*" })}
                     <div className="pair">
-                      <label>Standard<select name="grade" required defaultValue={student?.grade||""} onChange={e=>{if(!student){const form=e.currentTarget.form,fee=form.elements.namedItem("fee"),batchEl=form.elements.namedItem("batch");if(fee&&defaultFees[e.target.value])fee.value=defaultFees[e.target.value];if(batchEl&&names.includes("Class "+e.target.value))batchEl.value="Class "+e.target.value;}}}><option value="">Choose class</option>{grades.map(g=><option key={g} value={g}>{g}</option>)}</select></label>
-                      {pick(
-                        "Board",
-                        "board",
-                        ["", ...boards],
-                        student?.board || "Other",
-                      )}
+                      {field("Parent / guardian name", "parent", modalItem?.parent || "", "text", { required: false })}
+                      {field("Parent mobile · 10 digits", "phone", modalItem?.phone || "", "tel", { pattern: "[0-9]{10}", required: false })}
                     </div>
-                    <label className="opt">
-                      <input
-                        type="checkbox"
-                        name="optIn"
-                        defaultChecked={student?.optIn}
-                      />
-                      Parent agreed to WhatsApp homework, test results, absence
-                      alerts and monthly attendance images
-                    </label>
-                    {field(
-                      "Joining date",
-                      "join",
-                      student ? student.join : now,
-                      "date",
-                      {
+                    <div className="pair">
+                      <label>
+                        Class
+                        <select
+                          name="grade"
+                          required
+                          defaultValue={modalItem?.grade || ""}
+                          onChange={(e) => {
+                            if (!modalItem || modalItem._converting) {
+                              const fee = e.currentTarget.form?.elements?.namedItem("fee");
+                              if (fee && defaultFees[e.target.value]) fee.value = defaultFees[e.target.value];
+                            }
+                          }}
+                        >
+                          <option value="">Choose class</option>
+                          {grades.map((g) => <option key={g} value={g}>Class {g}</option>)}
+                        </select>
+                      </label>
+                      {pick("Board", "board", boards, modalItem?.board || "CBSE")}
+                    </div>
+                    <div className="pair">
+                      <label>
+                        Batch
+                        <select name="batch" defaultValue={modalItem?.batch || names[0] || ""}>
+                          <option value="">Unassigned</option>
+                          {names.map((n) => <option key={n}>{n}</option>)}
+                        </select>
+                      </label>
+                      {field("School (optional)", "school", modalItem?.school || "", "text", { required: false })}
+                    </div>
+                    <div className="pair">
+                      {field("Joining date", "join", modalItem?.join || now, "date", {
                         max: now,
                         min: "2000-01-01",
-                        required: !student?.reference,
-                        readOnly:
-                          student &&
-                          fees.some(
-                            (f) => f.student === student.id && !f.voided,
-                          ),
-                      },
+                        required: !modalItem?.reference,
+                        readOnly: modalItem && !modalItem._converting && fees.some((f) => f.student === modalItem.id && !f.voided),
+                      })}
+                      {field("Monthly fee ₹", "fee", modalItem?.fee ?? 1200, "number", { min: 0, step: 1 })}
+                    </div>
+                    {modalItem && !modalItem._converting && (
+                      <div className="pair">
+                        {field("Leaving date (optional)", "end", modalItem.end || "", "date", { required: false, max: now })}
+                        {pick("Status", "status", ["Active", "Inactive", "Graduated", "Archived"], modalItem.status || (modalItem.end ? "Inactive" : "Active"))}
+                      </div>
                     )}
-                    {student ? (
-                      <>
-                        {names.length>0 && <label>Batch<select name="batch" defaultValue={student.batch||""}><option value="">Unassigned</option>{names.map(n=><option key={n}>{n}</option>)}</select></label>}
-                        {field(
-                          "Leaving date · optional",
-                          "end",
-                          student.end,
-                          "date",
-                          { required: false, max: now },
-                        )}
-                        {field("Monthly fee ₹","fee",student.fee,"number",{min:0,step:1})}{student.reference&&<div className="hint"><b>Imported tracker reference</b><p>Original joining date: {student.referenceJoined||"Missing"} · Paid till: {student.referencePaidTill||"Missing"} · Next due: {student.referenceNextDue||"Missing"}</p><small>Confirm actual enrollment and balances before including in dues. Opening coverage records prior settled cycles without creating cash receipts.</small>{field("Confirmed last fully paid cycle (start month)","openingThrough",student.openingThrough||"","month",{required:false,max:now.slice(0,7)})}<label className="opt"><input type="checkbox" name="reviewed" defaultChecked={student.reviewed}/> Enrollment and opening fee history verified</label></div>}
-                        <small>
-                          Joining date is locked after payments. Monthly fee cannot be lower than an already paid cycle.
-                        </small>
-                      </>
-                    ) : (
-                      <>
-                        {pick("Batch", "batch", names)}
-                        {field("Monthly fee ₹", "fee", 500, "number", {
-                          min: 0,
-                        })}
-                      </>
+                    <label>
+                      Student photo (optional, auto-resized)
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          try {
+                            setPhotoDraft(await resizePhoto(f));
+                          } catch {
+                            setError("Could not process image.");
+                          }
+                        }}
+                      />
+                    </label>
+                    <label className="opt">
+                      <input type="checkbox" name="optIn" defaultChecked={modalItem?.optIn ?? true} />
+                      Parent agreed to WhatsApp receipts, attendance &amp; academic updates
+                    </label>
+                    {modalItem?.reference && !modalItem._converting && (
+                      <div className="hint">
+                        <b>Imported tracker reference</b>
+                        {field("Confirmed opening paid-through month", "openingThrough", modalItem.openingThrough || "", "month", { required: false, max: now.slice(0, 7) })}
+                        <label className="opt">
+                          <input type="checkbox" name="reviewed" defaultChecked={modalItem.reviewed} /> Enrollment and opening fee balance verified
+                        </label>
+                      </div>
                     )}
                   </>
                 )}
-                {kind === "Expense" && (
+
+                {modalKind === "Expense" && (
                   <>
-                    {pick("Category", "category", [
-                      "Teaching materials",
-                      "Electricity",
-                      "Salaries",
-                      "Marketing",
-                      "Maintenance",
-                      "Other",
-                    ])}
-                    {field("Description", "note")}
+                    {pick("Category", "category", EXPENSE_CATEGORIES, EXPENSE_CATEGORIES[0])}
+                    {field("Description", "note", "", "text", { placeholder: "e.g., Monthly rent, worksheets, electricity" })}
+                    <div className="pair">
+                      {field("Amount ₹", "amount", "", "number", { min: 1, step: 1 })}
+                      {pick("Payment method", "mode", PAYMENT_MODES, "UPI")}
+                    </div>
+                    {field("Expense date", "date", now, "date", { max: now })}
                   </>
                 )}
-                {kind === "Expense" && (
-                  <>
-                    {field("Amount ₹", "amount", "", "number", { min: 1 })}
-                    {pick("Payment method", "mode", ["UPI", "Cash", "Bank"])}
-                    {field("Transaction date", "date", now, "date", {
-                      max: now,
-                    })}
-                  </>
-                )}
-                {kind === "Void" && (
-                  <>
-                    <p>
-                      This will reverse {money(student.amount)} and keep the
-                      original record in Activity.
-                    </p>
-                    {field("Reason for reversal", "reason")}
-                  </>
-                )}
-                <button
-                  className="primary"
-                  disabled={busy}
-                >
-                  {busy
-                    ? "Saving…"
-                    : kind === "Payment"
-                      ? "Record payment & create receipt"
-                      : kind === "Void"
-                        ? "Confirm reversal"
-                        : "Save"}
+
+                <button type="submit" className="primary" disabled={busy}>
+                  {busy ? "Saving…" : "Save"}
                 </button>
               </form>
             )}
-            {error && <p className="error">{error}</p>}
+
+            {error && <p className="error" role="alert">{error}</p>}
           </section>
         </div>
       )}
@@ -1425,38 +1088,149 @@ function Workspace({admin,manage,logout}) {
   );
 }
 
-function EditRecord({data,students,now,busy,save,close}){
-  const {entity,item,student:studentId}=data;
-  const target=entity==="Batch"?item.name:entity==="Attendance"?item.date:item.seq;
-  const ids=(entity==="Attendance"?Object.keys(item.marks):entity==="Exam"?Object.keys(item.scores):[]).filter(id=>!studentId||id===studentId);
-  const studentName=id=>students.find(s=>s.id===id)?.name||id;
-  const [scores,S]=useState({...item.scores});
-  const [max,M]=useState(item.max||20);
-  const modes=["UPI","Cash","Bank"];
-  const categories=["Teaching materials","Electricity","Salaries","Marketing","Maintenance","Other"];
-  function submit(e){
+function EditRecord({ data, students, now, busy, save, close }) {
+  const { entity, item, student: studentId } = data;
+  const target = entity === "Batch" ? item.name : entity === "Attendance" ? item.date : item.seq;
+  const ids = (entity === "Attendance" ? Object.keys(item.marks || {}) : entity === "Exam" ? Object.keys(item.scores || {}) : []).filter(
+    (id) => !studentId || id === studentId,
+  );
+  const studentName = (id) => students.find((s) => s.id === id)?.name || id;
+  const [scores, setScores] = useState({ ...(item.scores || {}) });
+  const [remarks, setRemarks] = useState({ ...(item.remarks || {}) });
+  const [max, setMax] = useState(item.max || 25);
+
+  function submit(e) {
     e.preventDefault();
-    const v=Object.fromEntries(new FormData(e.currentTarget)); let patch=v;
-    if(entity==="Attendance")patch={marks:Object.fromEntries(ids.map(id=>[id,v["mark-"+id]]))};
-    if(entity==="Exam")patch={name:v.name,date:v.date,max:studentId?item.max:max,scores:Object.fromEntries(ids.map(id=>[id,scores[id]]))};
-    save({kind:"Edit",entity,target,patch});
+    const v = Object.fromEntries(new FormData(e.currentTarget));
+    let patch = v;
+    if (entity === "Attendance") {
+      patch = { marks: Object.fromEntries(ids.map((id) => [id, v["mark-" + id]])) };
+    }
+    if (entity === "Exam") {
+      patch = {
+        name: v.name,
+        date: v.date,
+        examType: v.examType || item.examType || "Unit test",
+        max: studentId ? item.max : Number(max),
+        scores: Object.fromEntries(ids.map((id) => [id, scores[id] ?? ""])),
+        remarks: Object.fromEntries(ids.map((id) => [id, remarks[id] || ""])),
+      };
+    }
+    save({ kind: "Edit", entity, target, patch });
   }
-  return <form onSubmit={submit}>
-    <p className="hint">Changes update the current record and reports. The original record remains in the owner's activity history. No messages are sent automatically.</p>
-    {entity==="Batch"&&<>{field("Batch name","name",item.name)}{field("Subject","subject",item.subject)}{field("Start time","time",item.time,"time")}</>}
-    {entity==="Payment"&&<>
-      {<label>Student<select name="student" defaultValue={item.student}>{students.map(s=><option key={s.id} value={s.id}>{s.name} · {s.id}</option>)}</select></label>}
-      {field("First fee cycle","period",item.period,"month")}{field("Number of months","count",item.count||1,"number",{min:1,max:12,step:1})}{field("Custom amount ₹","amount",item.amount,"number",{min:1,step:1})}
-      {pick("Payment method","mode",modes,item.mode)}{field("Received on","date",item.date,"date",{max:now})}
-      
-    </>}
-    {entity==="Expense"&&<>{pick("Category","category",[...new Set([item.category,...categories].filter(Boolean))],item.category)}{field("Description","note",item.note)}{field("Amount ₹","amount",item.amount,"number",{min:1,step:1})}{pick("Payment method","mode",modes,item.mode)}{field("Transaction date","date",item.date,"date",{max:now})}</>}
-    {entity==="Attendance"&&<><h3>{fmt(item.date)}</h3>{ids.map(id=><label key={id}>{studentName(id)}<select name={"mark-"+id} defaultValue={item.marks[id]}><option value="P">Present</option><option value="A">Absent</option></select></label>)}</>}
-    {entity==="Homework"&&<>{field("Subject / assignment title","name",item.name)}<label>Assignment<textarea name="note" defaultValue={item.note} required rows={4}/></label>{field("Due date","date",item.date,"date")}</>}
-    {entity==="Exam"&&<>{field("Test title","name",item.name)}{field("Test date","date",item.date,"date",{max:now})}
-      <label>Maximum marks<input type="number" min="1" max="10000" disabled={!!studentId} value={max} onChange={e=>M(e.target.value)} required/></label>
-      {ids.map(id=><div className="score" key={id}><b>{studentName(id)}</b><input aria-label={"Marks for "+studentName(id)} type="number" min="0" max={max} step=".01" required disabled={scores[id]==="A"} value={scores[id]==="A"?"":scores[id]} onChange={e=>S({...scores,[id]:e.target.value})}/><button type="button" className={scores[id]==="A"?"A":""} onClick={()=>S({...scores,[id]:scores[id]==="A"?"": "A"})}>Absent</button></div>)}
-    </>}
-    <div className="actions"><button type="button" onClick={close}>Cancel</button><button className="primary" disabled={busy}>{busy?"Saving…":"Save changes"}</button></div>
-  </form>;
+
+  return (
+    <form onSubmit={submit}>
+      <p className="hint">Original version stays preserved in the owner audit trail.</p>
+      {entity === "Batch" && (
+        <>
+          {field("Batch name", "name", item.name)}
+          {field("Subject", "subject", item.subject)}
+          {field("Start time", "time", item.time, "time")}
+        </>
+      )}
+      {entity === "Payment" && (
+        <>
+          <label>
+            Student
+            <select name="student" defaultValue={item.student}>
+              {students.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.id}</option>)}
+            </select>
+          </label>
+          {field("First fee cycle", "period", item.period, "month")}
+          <div className="pair">
+            {field("Months", "count", item.count || 1, "number", { min: 1, max: 12, step: 1 })}
+            {field("Amount ₹", "amount", item.amount, "number", { min: 1, step: 1 })}
+          </div>
+          <div className="pair">
+            {field("Discount ₹", "discount", item.discount || 0, "number", { min: 0, step: 1, required: false })}
+            {pick("Method", "mode", PAYMENT_MODES, item.mode)}
+          </div>
+          {field("Received on", "date", item.date, "date", { max: now })}
+          {field("Note", "note", item.note || "", "text", { required: false })}
+        </>
+      )}
+      {entity === "Expense" && (
+        <>
+          {pick("Category", "category", [...new Set([item.category, ...EXPENSE_CATEGORIES].filter(Boolean))], item.category)}
+          {field("Description", "note", item.note)}
+          <div className="pair">
+            {field("Amount ₹", "amount", item.amount, "number", { min: 1, step: 1 })}
+            {pick("Method", "mode", PAYMENT_MODES, item.mode)}
+          </div>
+          {field("Date", "date", item.date, "date", { max: now })}
+        </>
+      )}
+      {entity === "Attendance" && (
+        <>
+          <h3>{fmt(item.date)}</h3>
+          {ids.map((id) => (
+            <label key={id}>
+              {studentName(id)}
+              <select name={"mark-" + id} defaultValue={item.marks[id]}>
+                <option value="P">Present</option>
+                <option value="A">Absent</option>
+                <option value="U">Unmarked</option>
+              </select>
+            </label>
+          ))}
+        </>
+      )}
+      {entity === "Homework" && (
+        <>
+          {field("Title", "name", item.name)}
+          <label>Assignment<textarea name="note" defaultValue={item.note} required rows={4} /></label>
+          {field("Due date", "date", item.date, "date")}
+        </>
+      )}
+      {entity === "Exam" && (
+        <>
+          {field("Test title", "name", item.name)}
+          <div className="pair">
+            {field("Test date", "date", item.date, "date")}
+            {field("Exam type", "examType", item.examType || "Unit test", "text", { required: false })}
+          </div>
+          <label>
+            Maximum marks
+            <input type="number" min="1" max="10000" disabled={!!studentId} value={max} onChange={(e) => setMax(e.target.value)} required />
+          </label>
+          {ids.map((id) => (
+            <div key={id} style={{ display: "grid", gap: 6, paddingBottom: 8, borderBottom: "1px solid #ffffff1a" }}>
+              <div className="score">
+                <b>{studentName(id)}</b>
+                <input
+                  type="number"
+                  min="0"
+                  max={max}
+                  step=".01"
+                  placeholder="—"
+                  disabled={scores[id] === "A"}
+                  value={scores[id] === "A" ? "" : (scores[id] ?? "")}
+                  onChange={(e) => setScores({ ...scores, [id]: e.target.value })}
+                />
+                <button
+                  type="button"
+                  className={scores[id] === "A" ? "A" : ""}
+                  onClick={() => setScores({ ...scores, [id]: scores[id] === "A" ? "" : "A" })}
+                >
+                  Absent
+                </button>
+              </div>
+              <input
+                placeholder="Teacher remark (optional)"
+                value={remarks[id] || ""}
+                onChange={(e) => setRemarks({ ...remarks, [id]: e.target.value })}
+              />
+            </div>
+          ))}
+        </>
+      )}
+      <div className="actions">
+        <button type="button" onClick={close}>Cancel</button>
+        <button type="submit" className="primary" disabled={busy}>
+          {busy ? "Saving…" : "Save changes"}
+        </button>
+      </div>
+    </form>
+  );
 }

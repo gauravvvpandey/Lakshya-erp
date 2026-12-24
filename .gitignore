@@ -43,3 +43,8 @@ yarn-error.log*
 
 # OS metadata
 .DS_Store
+
+# Isolated local ERP sandbox & test storage (never commit)
+/.lakshya-local/
+/.lakshya-test-*/
+
